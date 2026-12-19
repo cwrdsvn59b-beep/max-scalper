@@ -1,0 +1,67 @@
+# Cloud-init для Vultr/любого Ubuntu 24.04. Замени пароль панели перед установкой.
+#cloud-config
+package_update: true
+packages:
+  - nodejs
+  - git
+  - python3-venv
+  - cron
+write_files:
+  - path: /opt/cryptobot/config.json
+    permissions: '0600'
+    content: '{"port":8080,"password":"ЗАДАЙ_СВОЙ_ПАРОЛЬ","pairs":["BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","XRPUSDT"],"tf":"4h","wallet":1000,"maxOpen":3,"lev":2,"fee":0.05,"short":true,"strategy":"donch","fast":20,"slow":50,"trend":200,"rsiL":50,"rsiS":50,"dN":40,"dM":20,"dTrend":0,"bbLen":20,"bbK":2,"mrRsi":30,"sl":10,"trOff":6,"trPos":3,"roi":"","live":false,"liveTestnet":true,"liveMaxStake":20}'
+  - path: /etc/systemd/system/cryptobot.service
+    content: |
+      [Unit]
+      Description=Crypto paper-trading bot
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      ExecStart=/usr/bin/node /opt/cryptobot/bot.js
+      WorkingDirectory=/opt/cryptobot
+      Restart=always
+      RestartSec=10
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/systemd/system/scalper.service
+    content: |
+      [Unit]
+      Description=Max scalper: up to 3 Bybit pairs (paper / demo / main, chosen in the panel)
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      WorkingDirectory=/opt/scalper
+      Environment=PYTHONPATH=/opt/scalper/src
+      Environment=PYTHONUNBUFFERED=1
+      ExecStart=/opt/scalper/.venv/bin/python /opt/scalper/runner/supervisor.py
+      StandardOutput=append:/var/log/scalper.log
+      StandardError=append:/var/log/scalper.log
+      Restart=always
+      RestartSec=15
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/cron.d/scalper-report
+    content: |
+      */2 * * * * root cd /opt/scalper && .venv/bin/python runner/summary.py > data/last_report.tmp 2>&1; mv data/last_report.tmp data/last_report.txt
+  - path: /etc/logrotate.d/scalper
+    content: |
+      /var/log/scalper.log {
+        daily
+        rotate 7
+        compress
+        missingok
+        copytruncate
+      }
+runcmd:
+  - git clone https://github.com/cwrdsvn59b-beep/max-scalper /opt/scalper >> /var/log/scalper.log 2>&1
+  - cp /opt/scalper/server/crypto-bot.html /opt/scalper/server/server-part.js /opt/scalper/server/build-bot.sh /opt/cryptobot/
+  - bash /opt/cryptobot/build-bot.sh >> /var/log/cryptobot-build.log 2>&1
+  - iptables -I INPUT -p tcp --dport 8080 -j ACCEPT
+  - netfilter-persistent save || true
+  - ufw allow 8080/tcp || true
+  - systemctl daemon-reload
+  - systemctl enable --now cryptobot
+  - mkdir -p /opt/scalper/data
+  - python3 -m venv /opt/scalper/.venv
+  - /opt/scalper/.venv/bin/pip install -r /opt/scalper/requirements.txt >> /var/log/scalper.log 2>&1
+  - systemctl enable --now scalper

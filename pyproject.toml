@@ -1,0 +1,17 @@
+[project]
+name = "max-scalper"
+version = "1.0.0"
+description = "Max scalper: скальпинг-бот Bybit USDT-perpetual, до 3 пар одновременно, панель, paper / демо / основной счёт."
+requires-python = ">=3.10"
+dependencies = [
+  "pybit==5.17.0",
+  "PyYAML==6.0.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==8.3.5"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

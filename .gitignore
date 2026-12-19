@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/*.db
+data/*.db-*
+data/*.db.lock
+data/replay/
+*.egg-info/
+.env
+# written by the panel on the server: keys, mode, settings, per-pair configs, reports
+data/*-keys.json
+data/mode.json
+data/settings.json
+data/demo-stats*.json
+data/run-*.yaml
+data/run.yaml
+data/last_report.*
