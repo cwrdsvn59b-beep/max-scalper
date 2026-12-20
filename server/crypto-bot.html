@@ -234,7 +234,7 @@
 <!-- ===== RIDGE ===== -->
 <section id="ridge">
   <div class="card">
-    <h2>Ridge · BTCUSDT 1m · Bybit</h2>
+    <h2 id="rgTitle">Ridge · 1m · Bybit</h2>
     <p class="note" id="rgState">—</p>
     <div class="row" style="margin-top:10px">
       <button class="btn" id="rgBot">—</button>
@@ -244,12 +244,22 @@
       <button class="btn sec" id="rgReset">Сбросить бумажный счёт</button>
       <span id="rgMsg" class="mut"></span>
     </div>
-    <p class="note">Бот работает на сервере круглосуточно, даже когда страница и телефон закрыты. Цены и свечи — с Bybit, проверка каждые 3 секунды.</p>
+    <p class="note">Бот работает на сервере круглосуточно, даже когда страница и телефон закрыты. Цены и свечи — с Bybit, проверка каждые 3 секунды. Пара выбирается ниже.</p>
   </div>
   <div class="card">
     <h2>Отчёт</h2>
     <div id="rgReport" class="note">—</div>
     <div style="overflow-x:auto;margin-top:10px"><table id="rgTrades"></table></div>
+  </div>
+  <div class="card">
+    <h2>Пара</h2>
+    <div class="row">
+      <label style="min-width:220px">Торговая пара<select id="rgSymbol"></select></label>
+      <button class="btn" id="rgSymSave">Сменить пару</button>
+      <span id="rgSymMsg" class="mut"></span>
+    </div>
+    <p class="note">16 пар фьючерсов Bybit, из них 6 мем-коинов 🐸. Пара меняется, только когда у бота нет открытой позиции. Скальпер и Ridge лучше ставить на <b>разные</b> пары: на одном счёте Bybit позиция по паре одна, и боты мешали бы друг другу.</p>
+    <p class="note warn" id="rgClash" style="display:none"></p>
   </div>
   <div class="card">
     <h2>Настройки стратегии</h2>
@@ -985,6 +995,7 @@ function initServerMode(){
 }
 /* ---------- Ridge ---------- */
 let RG = null;
+function rgPx(v){ if (!RG || !v) return "—"; const m = RG.options.symbols.find(x => x.id === RG.symbol); return Number(v).toFixed(m ? m.digits : 2); }
 const RG_FIELDS = [
   ["strategy", "Стратегия", "sel"], ["notional", "Макс. объём, USDT", "num", 10, 1000000], ["leverage", "Плечо", "lev"],
   ["stopLossPct", "Стоп", "stop"], ["takeProfitR", "Цель, R", "num", 0.5, 5], ["riskPct", "Риск на сделку, доля", "num", 0.002, 0.03],
@@ -1012,20 +1023,29 @@ function rgFillForm(s){
 }
 function renderRidge(s){
   const first = !RG; RG = s;
-  if (first) rgFillForm(s);
+  if (first){
+    rgFillForm(s);
+    $("rgSymbol").innerHTML = s.options.symbols.map(x => `<option value="${x.id}">${x.meme ? "🐸 " : ""}${esc(x.label)} (${x.id})</option>`).join("");
+  }
+  if (document.activeElement !== $("rgSymbol")) $("rgSymbol").value = s.symbol;
+  $("rgTitle").textContent = `Ridge · ${s.symbol} · 1m · Bybit`;
+  const scSyms = (typeof SCF !== "undefined" && SCF && SCF.values && SCF.values.symbols) || [];
+  const clash = scSyms.includes(s.symbol);
+  $("rgClash").style.display = clash ? "" : "none";
+  $("rgClash").textContent = clash ? `⚠ Скальпер тоже торгует ${s.symbol}. Если оба бота отправляют сделки на один счёт Bybit, выбери для Ridge другую пару или убери её у скальпера.` : "";
   const p = s.position, r = s.report, m = s.mirror;
   const age = s.lastOk ? Math.round((Date.now() - s.lastOk) / 1000) : null;
   const feed = s.lastErr ? `<span class="warn">нет данных с Bybit: ${esc(s.lastErr)}</span>` : (age != null ? `данные ${age} с назад` : "ждёт данные");
-  $("rgState").innerHTML = `${s.botOn ? '<span class="up">● Автопилот включён</span>' : '<span class="mut">● Автопилот выключен</span>'} · цена ${s.price ? fmt(s.price) : "—"} · ${feed}<br>` +
+  $("rgState").innerHTML = `${s.botOn ? '<span class="up">● Автопилот включён</span>' : '<span class="mut">● Автопилот выключен</span>'} · цена ${rgPx(s.price)} · ${feed}<br>` +
     `Бумажный счёт: ${fmt(s.equity)} USDT (старт ${fmt(s.startCash)}) · сегодня ${s.sessionPnl >= 0 ? "+" : ""}${s.sessionPnl.toFixed(2)} USDT, сделок ${s.tradesToday}/${s.config.maxTrades}, убытков подряд ${s.consecutiveLosses}/${s.config.maxConsecutiveLosses}<br>` +
-    (p ? `Позиция: <b class="${p.side === "buy" ? "up" : "dn"}">${p.side === "buy" ? "ЛОНГ" : "ШОРТ"}</b> ${p.qty.toFixed(4)} BTC по ${fmt(p.entry)} · стоп ${p.stopNow ? fmt(p.stopNow) : "—"} · цель ${p.takeNow ? fmt(p.takeNow) : "—"} · сейчас <span class="${p.upnl >= 0 ? "up" : "dn"}">${p.upnl >= 0 ? "+" : ""}${p.upnl.toFixed(2)}</span>` : "Позиции нет");
+    (p ? `Позиция: <b class="${p.side === "buy" ? "up" : "dn"}">${p.side === "buy" ? "ЛОНГ" : "ШОРТ"}</b> ${p.qty.toFixed(4)} ${esc(s.symbol.replace("USDT", ""))} по ${rgPx(p.entry)} · стоп ${rgPx(p.stopNow)} · цель ${rgPx(p.takeNow)} · сейчас <span class="${p.upnl >= 0 ? "up" : "dn"}">${p.upnl >= 0 ? "+" : ""}${p.upnl.toFixed(2)}</span>` : "Позиции нет");
   $("rgBot").textContent = s.botOn ? "Выключить автопилот" : "Включить автопилот";
   $("rgBot").className = s.botOn ? "btn sec" : "btn";
   $("rgReport").innerHTML = r.trades ? `Сделок ${r.trades}: прибыльных ${r.wins}, убыточных ${r.losses} (${Math.round(r.winRate * 100)}%) · итог <b class="${r.net >= 0 ? "up" : "dn"}">${r.net >= 0 ? "+" : ""}${r.net.toFixed(2)} USDT</b><br>` +
     `Заработано ${r.won.toFixed(2)} (в среднем ${r.avgWin.toFixed(2)}, лучшая ${r.best.toFixed(2)}) · потеряно ${r.lost.toFixed(2)} (в среднем ${r.avgLoss.toFixed(2)}, худшая ${r.worst.toFixed(2)}) · комиссии ${r.fees.toFixed(2)} (уже в итоге)` : "Закрытых сделок пока нет.";
   const rows = s.history.filter(t => t.pnl != null).slice(0, 40);
-  $("rgTrades").innerHTML = rows.length ? `<tr><th>Время</th><th>Сторона</th><th>Цена выхода</th><th>Объём</th><th>Результат</th><th>Причина</th></tr>` + rows.map(t =>
-    `<tr><td>${new Date(t.t).toLocaleString("ru-RU", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${t.side === "sell" ? "ЛОНГ" : "ШОРТ"}</td><td>${fmt(t.price)}</td><td>${t.qty.toFixed(4)}</td><td class="${t.pnl >= 0 ? "up" : "dn"}">${t.pnl >= 0 ? "✅ +" : "❌ "}${t.pnl.toFixed(2)}</td><td>${esc(t.reason || t.action)}</td></tr>`).join("") : "";
+  $("rgTrades").innerHTML = rows.length ? `<tr><th>Время</th><th>Пара</th><th>Сторона</th><th>Цена выхода</th><th>Объём</th><th>Результат</th><th>Причина</th></tr>` + rows.map(t =>
+    `<tr><td>${new Date(t.t).toLocaleString("ru-RU", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(t.symbol)}</td><td>${t.side === "sell" ? "ЛОНГ" : "ШОРТ"}</td><td>${(() => { const m = s.options.symbols.find(x => x.id === t.symbol); return Number(t.price).toFixed(m ? m.digits : 2); })()}</td><td>${t.qty.toFixed(4)}</td><td class="${t.pnl >= 0 ? "up" : "dn"}">${t.pnl >= 0 ? "✅ +" : "❌ "}${t.pnl.toFixed(2)}</td><td>${esc(t.reason || t.action)}</td></tr>`).join("") : "";
   const k = m.keys, d = m.demo;
   const where = { off: '<span class="mut">● Только бумага: на Bybit ничего не отправляется</span>', demo: '<span class="up">● Сделки отправляются на демо-счёт Bybit</span>', live: '<span class="dn">● Сделки отправляются на ОСНОВНОЙ счёт Bybit — реальные деньги</span>' }[m.mode];
   $("rgMirState").innerHTML = `${where}${m.lastEquity ? ` · баланс на Bybit ${fmt(m.lastEquity)} USDT` : ""}${m.balanceCap ? ` · бот берёт не больше ${fmt(m.balanceCap)}` : ""}<br>` +
@@ -1066,6 +1086,12 @@ function initRidge(){
     for (const [k, , type] of RG_FIELDS) patch[k] = type === "sel" ? $("rgf_" + k).value : Number($("rgf_" + k).value);
     try { await rgCall("/config", { patch }); $("rgSetMsg").innerHTML = '<span class="up">Сохранено, действует со следующей свечи</span>'; }
     catch(e){ $("rgSetMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
+  };
+  $("rgSymSave").onclick = async () => {
+    const sym = $("rgSymbol").value;
+    $("rgSymMsg").textContent = "…";
+    try { await rgCall("/symbol", { symbol: sym }); $("rgSymMsg").innerHTML = `<span class="up">Пара ${esc(sym)}. Бот ждёт новые свечи.</span>`; }
+    catch(e){ $("rgSymMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
   };
   $("rgCheck").onclick = () => rgMirror({ check: true });
   $("rgDemo").onclick = () => { $("rgNet").value = "demo"; if (confirm("Отправлять сделки Ridge на ДЕМО-счёт Bybit?")) rgMirror({ mode: "demo" }); };
