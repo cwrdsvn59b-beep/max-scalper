@@ -40,12 +40,28 @@ write_files:
       RestartSec=15
       [Install]
       WantedBy=multi-user.target
+  - path: /etc/systemd/system/ridge.service
+    content: |
+      [Unit]
+      Description=Ridge bot (BTCUSDT 1m, Bybit), API for the panel on 127.0.0.1:8091
+      After=network-online.target
+      Wants=network-online.target
+      [Service]
+      WorkingDirectory=/opt/ridge
+      Environment=RIDGE_DATA=/opt/ridge/data
+      ExecStart=/usr/bin/node /opt/ridge/dist/ridge.mjs
+      StandardOutput=append:/var/log/ridge.log
+      StandardError=append:/var/log/ridge.log
+      Restart=always
+      RestartSec=10
+      [Install]
+      WantedBy=multi-user.target
   - path: /etc/cron.d/scalper-report
     content: |
       */2 * * * * root cd /opt/scalper && .venv/bin/python runner/summary.py > data/last_report.tmp 2>&1; mv data/last_report.tmp data/last_report.txt
   - path: /etc/logrotate.d/scalper
     content: |
-      /var/log/scalper.log {
+      /var/log/scalper.log /var/log/ridge.log {
         daily
         rotate 7
         compress
@@ -61,6 +77,8 @@ runcmd:
   - ufw allow 8080/tcp || true
   - systemctl daemon-reload
   - systemctl enable --now cryptobot
+  - git clone https://github.com/cwrdsvn59b-beep/ridge-bot /opt/ridge >> /var/log/ridge.log 2>&1
+  - systemctl enable --now ridge
   - mkdir -p /opt/scalper/data
   - python3 -m venv /opt/scalper/.venv
   - /opt/scalper/.venv/bin/pip install -r /opt/scalper/requirements.txt >> /var/log/scalper.log 2>&1

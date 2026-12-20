@@ -467,6 +467,21 @@ const server = http.createServer(async (req, res) => {
       setTimeout(tick, 500);
       return json(res, 200, { ok: true, settings: stratOnly() });
     }
+    if (req.url.startsWith("/api/ridge/")){
+      // Ridge bot runs as its own service on this machine; the panel only forwards (behind the same login)
+      const payload = req.method === "POST" ? await body(req) : "";
+      const out = await new Promise((resolve) => {
+        const q = http.request({ host: "127.0.0.1", port: 8091, path: req.url.slice("/api/ridge".length), method: req.method,
+          headers: { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }, timeout: 30000 }, r => {
+          let d = ""; r.on("data", c => d += c); r.on("end", () => resolve({ code: r.statusCode, d }));
+        });
+        q.on("error", e => resolve({ code: 502, d: JSON.stringify({ error: "Ridge не запущен: " + e.message }) }));
+        q.on("timeout", () => q.destroy(new Error("нет ответа")));
+        q.end(payload);
+      });
+      res.writeHead(out.code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      return res.end(out.d);
+    }
     if (req.method === "GET" && req.url === "/api/scalper"){
       const SC = "/opt/scalper", LOG = "/var/log/scalper.log";
       const out = { installed: fs.existsSync(SC + "/src/bybit_scalper"), log: [], report: "", logAgeSec: null };

@@ -22,7 +22,7 @@
 | `config/` | Базовые настройки: `default.yaml` (бумага), `demo.yaml`, `live.yaml` |
 | `runner/supervisor.py` | Запускает по процессу на каждую пару, применяет настройки панели, перезапускает при изменениях |
 | `runner/summary.py` | Отчёт для панели и статистика демо для разблокировки основного счёта |
-| `server/` | Панель (`crypto-bot.html`) и Node-сервер (`server-part.js`), общий со вторым ботом (Binance) |
+| `server/` | Панель (`crypto-bot.html`) и Node-сервер (`server-part.js`), общий с Binance-ботом и Ridge (вкладка «Ridge», бот — в репозитории ridge-bot) |
 | `deploy/cloud-init.example.yaml` | Установка на чистый Ubuntu 24.04 (Vultr и т.п.) |
 
 Ключи, режим и настройки панель пишет в `data/` на сервере, в репозиторий они не попадают.

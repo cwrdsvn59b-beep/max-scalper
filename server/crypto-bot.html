@@ -55,6 +55,7 @@
     <button data-tab="live">Бот</button>
     <button data-tab="set">Настройки</button>
     <button data-tab="scalp" id="navScalp" style="display:none">Скальпер Bybit</button>
+    <button data-tab="ridge" id="navRidge" style="display:none">Ridge</button>
   </nav>
 </header>
 <main>
@@ -230,6 +231,53 @@
   </div>
 </section>
 
+<!-- ===== RIDGE ===== -->
+<section id="ridge">
+  <div class="card">
+    <h2>Ridge · BTCUSDT 1m · Bybit</h2>
+    <p class="note" id="rgState">—</p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="rgBot">—</button>
+      <button class="btn sec" id="rgLong">Лонг вручную</button>
+      <button class="btn sec" id="rgShort">Шорт вручную</button>
+      <button class="btn sec" id="rgFlat">Закрыть позицию</button>
+      <button class="btn sec" id="rgReset">Сбросить бумажный счёт</button>
+      <span id="rgMsg" class="mut"></span>
+    </div>
+    <p class="note">Бот работает на сервере круглосуточно, даже когда страница и телефон закрыты. Цены и свечи — с Bybit, проверка каждые 3 секунды.</p>
+  </div>
+  <div class="card">
+    <h2>Отчёт</h2>
+    <div id="rgReport" class="note">—</div>
+    <div style="overflow-x:auto;margin-top:10px"><table id="rgTrades"></table></div>
+  </div>
+  <div class="card">
+    <h2>Настройки стратегии</h2>
+    <div class="row" id="rgForm"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="rgSave">Сохранить настройки</button><span id="rgSetMsg" class="mut"></span></div>
+    <p class="note" id="rgBlurb"></p>
+  </div>
+  <div class="card">
+    <h2>Отправка сделок на Bybit</h2>
+    <p class="note" id="rgMirState">—</p>
+    <div class="row">
+      <label>Счёт<select id="rgNet"><option value="demo">Демо-счёт Bybit</option><option value="live">Основной счёт (реальные деньги)</option></select></label>
+      <label style="min-width:220px">API Key<input id="rgKey" autocomplete="off" placeholder="вставь API Key"></label>
+      <label style="min-width:220px">Secret Key<input id="rgSecret" type="password" autocomplete="new-password" placeholder="вставь Secret Key"></label>
+      <label>Макс. баланс для бота, USDT<input id="rgCap" type="number" min="0" step="any" placeholder="0 = весь"></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn sec" id="rgCheck">Проверить ключи</button>
+      <button class="btn" id="rgDemo">Отправлять на демо</button>
+      <button class="btn red" id="rgLive">Отправлять на основной счёт</button>
+      <button class="btn sec" id="rgOff">Только бумага</button>
+      <button class="btn sec" id="rgClear" style="display:none">Снять паузу</button>
+      <span id="rgMirMsg" class="mut"></span>
+    </div>
+    <p class="note">Размер ордера на Bybit считается от <b>реального баланса</b>: та же доля, что у бота на бумажном счёте. Пример: на бумаге бот открыл позицию на 20% депозита — на Bybit позиция будет на 20% твоего баланса (или «макс. баланса для бота», если он задан). Ключ: права «Контракты — ордера и позиции», <b>без вывода</b>, IP 78.141.210.201, режим One-Way. Основной счёт откроется после 20 сделок на демо с итогом в плюс.</p>
+  </div>
+  <div class="card"><h2>Журнал</h2><div id="rgLog" class="note" style="max-height:340px;overflow:auto;white-space:pre-wrap"></div></div>
+</section>
 </main>
 <script>
 "use strict";
@@ -931,8 +979,101 @@ function initServerMode(){
   initScMode();
   refreshServer(); setInterval(refreshServer, 30000);
   $("navScalp").style.display = "";
+  $("navRidge").style.display = "";
+  initRidge(); refreshRidge(); setInterval(() => { if ($("ridge").classList.contains("on")) refreshRidge(); }, 4000);
   refreshScalper(); setInterval(refreshScalper, 30000);
 }
+/* ---------- Ridge ---------- */
+let RG = null;
+const RG_FIELDS = [
+  ["strategy", "Стратегия", "sel"], ["notional", "Макс. объём, USDT", "num", 10, 1000000], ["leverage", "Плечо", "lev"],
+  ["stopLossPct", "Стоп", "stop"], ["takeProfitR", "Цель, R", "num", 0.5, 5], ["riskPct", "Риск на сделку, доля", "num", 0.002, 0.03],
+  ["minStrength", "Мин. сила сигнала", "num", 0, 1], ["cooldownSec", "Пауза между входами, сек", "num", 0, 3600],
+  ["maxTrades", "Макс. сделок в день", "num", 1, 500], ["maxConsecutiveLosses", "Убытков подряд до стопа", "num", 1, 50],
+  ["dailyLossLimit", "Дневной лимит убытка, USDT", "num", 1, 1000000]
+];
+async function rgCall(path, body){
+  const r = await api("/api/ridge" + path, body);
+  if (r && r.version) renderRidge(r);
+  return r;
+}
+function rgFillForm(s){
+  const o = s.options;
+  $("rgForm").innerHTML = RG_FIELDS.map(([k, label, type, min, max]) => `<label style="min-width:170px">${esc(label)}` + (
+    type === "sel" ? `<select id="rgf_${k}">${o.strategies.map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select>`
+    : type === "lev" ? `<select id="rgf_${k}">${o.leverage.map(x => `<option value="${x}">${x}x</option>`).join("")}</select>`
+    : type === "stop" ? `<select id="rgf_${k}">${o.stops.map(x => `<option value="${x}">${x ? (x * 100).toFixed(1) + "%" : "авто (скальп ~0.18%)"}</option>`).join("")}</select>`
+    : `<input id="rgf_${k}" type="number" step="any" min="${min}" max="${max}">`) + `</label>`).join("");
+  for (const [k] of RG_FIELDS) $("rgf_" + k).value = s.config[k];
+  const auto = o.stops.includes(s.config.stopLossPct) ? s.config.stopLossPct : 0;
+  $("rgf_stopLossPct").value = auto;
+  $("rgf_strategy").onchange = () => { const x = o.strategies.find(z => z.id === $("rgf_strategy").value); $("rgBlurb").textContent = x ? x.blurb : ""; };
+  $("rgf_strategy").onchange();
+}
+function renderRidge(s){
+  const first = !RG; RG = s;
+  if (first) rgFillForm(s);
+  const p = s.position, r = s.report, m = s.mirror;
+  const age = s.lastOk ? Math.round((Date.now() - s.lastOk) / 1000) : null;
+  const feed = s.lastErr ? `<span class="warn">нет данных с Bybit: ${esc(s.lastErr)}</span>` : (age != null ? `данные ${age} с назад` : "ждёт данные");
+  $("rgState").innerHTML = `${s.botOn ? '<span class="up">● Автопилот включён</span>' : '<span class="mut">● Автопилот выключен</span>'} · цена ${s.price ? fmt(s.price) : "—"} · ${feed}<br>` +
+    `Бумажный счёт: ${fmt(s.equity)} USDT (старт ${fmt(s.startCash)}) · сегодня ${s.sessionPnl >= 0 ? "+" : ""}${s.sessionPnl.toFixed(2)} USDT, сделок ${s.tradesToday}/${s.config.maxTrades}, убытков подряд ${s.consecutiveLosses}/${s.config.maxConsecutiveLosses}<br>` +
+    (p ? `Позиция: <b class="${p.side === "buy" ? "up" : "dn"}">${p.side === "buy" ? "ЛОНГ" : "ШОРТ"}</b> ${p.qty.toFixed(4)} BTC по ${fmt(p.entry)} · стоп ${p.stopNow ? fmt(p.stopNow) : "—"} · цель ${p.takeNow ? fmt(p.takeNow) : "—"} · сейчас <span class="${p.upnl >= 0 ? "up" : "dn"}">${p.upnl >= 0 ? "+" : ""}${p.upnl.toFixed(2)}</span>` : "Позиции нет");
+  $("rgBot").textContent = s.botOn ? "Выключить автопилот" : "Включить автопилот";
+  $("rgBot").className = s.botOn ? "btn sec" : "btn";
+  $("rgReport").innerHTML = r.trades ? `Сделок ${r.trades}: прибыльных ${r.wins}, убыточных ${r.losses} (${Math.round(r.winRate * 100)}%) · итог <b class="${r.net >= 0 ? "up" : "dn"}">${r.net >= 0 ? "+" : ""}${r.net.toFixed(2)} USDT</b><br>` +
+    `Заработано ${r.won.toFixed(2)} (в среднем ${r.avgWin.toFixed(2)}, лучшая ${r.best.toFixed(2)}) · потеряно ${r.lost.toFixed(2)} (в среднем ${r.avgLoss.toFixed(2)}, худшая ${r.worst.toFixed(2)}) · комиссии ${r.fees.toFixed(2)} (уже в итоге)` : "Закрытых сделок пока нет.";
+  const rows = s.history.filter(t => t.pnl != null).slice(0, 40);
+  $("rgTrades").innerHTML = rows.length ? `<tr><th>Время</th><th>Сторона</th><th>Цена выхода</th><th>Объём</th><th>Результат</th><th>Причина</th></tr>` + rows.map(t =>
+    `<tr><td>${new Date(t.t).toLocaleString("ru-RU", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${t.side === "sell" ? "ЛОНГ" : "ШОРТ"}</td><td>${fmt(t.price)}</td><td>${t.qty.toFixed(4)}</td><td class="${t.pnl >= 0 ? "up" : "dn"}">${t.pnl >= 0 ? "✅ +" : "❌ "}${t.pnl.toFixed(2)}</td><td>${esc(t.reason || t.action)}</td></tr>`).join("") : "";
+  const k = m.keys, d = m.demo;
+  const where = { off: '<span class="mut">● Только бумага: на Bybit ничего не отправляется</span>', demo: '<span class="up">● Сделки отправляются на демо-счёт Bybit</span>', live: '<span class="dn">● Сделки отправляются на ОСНОВНОЙ счёт Bybit — реальные деньги</span>' }[m.mode];
+  $("rgMirState").innerHTML = `${where}${m.lastEquity ? ` · баланс на Bybit ${fmt(m.lastEquity)} USDT` : ""}${m.balanceCap ? ` · бот берёт не больше ${fmt(m.balanceCap)}` : ""}<br>` +
+    `Ключи: демо ${k.demo.has ? esc(k.demo.hint) : "нет"} · основной ${k.live.has ? esc(k.live.hint) : "нет"}<br>` +
+    (m.unlocked ? `<span class="up">Основной счёт разблокирован</span>: на демо ${d.trades} сделок, итог ${d.pnl.toFixed(2)}` : `Основной счёт закрыт: на демо ${d.trades}/${d.need} сделок, итог ${d.pnl.toFixed(2)} (нужно ${d.need}+ в плюс)`) +
+    (m.halted ? `<br><span class="dn">Пауза: ${esc(m.halted)}</span>` : "") + (m.msg ? `<br>Последнее: ${esc(m.msg)}` : "");
+  $("rgClear").style.display = m.halted ? "" : "none";
+  $("rgLive").disabled = !m.unlocked;
+  if (document.activeElement !== $("rgCap")) $("rgCap").value = m.balanceCap || "";
+  $("rgLog").textContent = s.logs.map(l => new Date(l.t).toLocaleTimeString("ru-RU", { timeZone: "Asia/Jerusalem" }) + "  " + l.text).join("\n");
+}
+async function refreshRidge(){
+  try { renderRidge(await api("/api/ridge/state")); }
+  catch(e){ $("rgState").innerHTML = `<span class="warn">Ridge не отвечает: ${esc(e.message)}</span>`; }
+}
+function rgDo(fn){ return async () => { $("rgMsg").textContent = "…"; try { await fn(); $("rgMsg").textContent = ""; } catch(e){ $("rgMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; } }; }
+async function rgMirror(extra){
+  const body = Object.assign({ net: $("rgNet").value }, extra);
+  if ($("rgKey").value.trim()) body.apiKey = $("rgKey").value.trim();
+  if ($("rgSecret").value.trim()) body.apiSecret = $("rgSecret").value.trim();
+  if ($("rgCap").value !== "") body.balanceCap = Number($("rgCap").value);
+  $("rgMirMsg").textContent = "…";
+  try {
+    const r = await rgCall("/mirror", body);
+    $("rgKey").value = ""; $("rgSecret").value = "";
+    const c = r.check;
+    $("rgMirMsg").innerHTML = c ? (c.problems.length ? `<span class="warn">Ключи работают, баланс ${fmt(c.equity)} USDT, но: ${esc(c.problems.join("; "))}</span>` : `<span class="up">Ключи работают, баланс ${fmt(c.equity)} USDT.</span>`) : `<span class="up">Сохранено</span>`;
+  } catch(e){ $("rgMirMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
+}
+function initRidge(){
+  $("rgBot").onclick = rgDo(() => rgCall("/bot", { on: !(RG && RG.botOn) }));
+  $("rgLong").onclick = rgDo(() => confirm("Открыть ЛОНГ вручную?") && rgCall("/manual", { side: "buy" }));
+  $("rgShort").onclick = rgDo(() => confirm("Открыть ШОРТ вручную?") && rgCall("/manual", { side: "sell" }));
+  $("rgFlat").onclick = rgDo(() => rgCall("/flatten", {}));
+  $("rgReset").onclick = rgDo(() => confirm("Сбросить бумажный счёт Ridge и историю сделок?") && rgCall("/reset", {}));
+  $("rgSave").onclick = async () => {
+    const patch = {};
+    for (const [k, , type] of RG_FIELDS) patch[k] = type === "sel" ? $("rgf_" + k).value : Number($("rgf_" + k).value);
+    try { await rgCall("/config", { patch }); $("rgSetMsg").innerHTML = '<span class="up">Сохранено, действует со следующей свечи</span>'; }
+    catch(e){ $("rgSetMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
+  };
+  $("rgCheck").onclick = () => rgMirror({ check: true });
+  $("rgDemo").onclick = () => { $("rgNet").value = "demo"; if (confirm("Отправлять сделки Ridge на ДЕМО-счёт Bybit?")) rgMirror({ mode: "demo" }); };
+  $("rgLive").onclick = () => { $("rgNet").value = "live"; if (confirm("Отправлять сделки Ridge на ОСНОВНОЙ счёт Bybit?\n\nЭто РЕАЛЬНЫЕ деньги. Размер ордеров — от твоего реального баланса. Результаты на демо не гарантируют прибыль.")) rgMirror({ mode: "live" }); };
+  $("rgOff").onclick = () => rgMirror({ mode: "off" });
+  $("rgClear").onclick = () => rgMirror({ clearHalt: true });
+}
+
 async function refreshScalper(){
   try {
     const sc = await api("/api/scalper");
