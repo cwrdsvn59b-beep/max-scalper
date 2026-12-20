@@ -543,7 +543,10 @@ const server = http.createServer(async (req, res) => {
       let x; try { x = JSON.parse(await body(req)); } catch(e){ return json(res, 400, { error: "не JSON" }); }
       const liveOpenCount = Object.values(L.open).filter(q => q.live).length;
       if (typeof x.apiKey === "string" && x.apiKey.trim()){
-        if (liveOpenCount) return json(res, 400, { error: "нельзя менять ключи, пока открыты реальные позиции" });
+        // Without keys the bot cannot even see that a position was closed, so entering the first key is
+        // always allowed (it used to dead-lock: no keys -> positions stuck -> keys refused). Only REPLACING
+        // a working key while real positions are open is refused.
+        if (liveOpenCount && C.apiKey && C.apiKey !== x.apiKey.trim()) return json(res, 400, { error: "нельзя менять ключи, пока открыты реальные позиции. Если ты закрыл их на бирже сам — нажми «Позиции закрыты вручную»" });
         C.apiKey = x.apiKey.trim(); FILTERS_RESET();
       }
       if (typeof x.apiSecret === "string" && x.apiSecret.trim()) C.apiSecret = x.apiSecret.trim();
@@ -558,6 +561,18 @@ const server = http.createServer(async (req, res) => {
         C.liveMaxStake = m;
       }
       if (x.clearHalt){ C.liveHalted = ""; log("Пауза реальной торговли снята владельцем", true); }
+      if (x.forgetReal){
+        // owner closed the positions on the exchange by hand: take them off the book at the current price
+        const real = Object.keys(L.open).filter(p => L.open[p].live);
+        for (const p of real){
+          const pos = L.open[p], px = lastPrices[p] || pos.entry;
+          if (C.apiKey && C.apiSecret){ try { await bx("DELETE", "/fapi/v1/algoOrder", { symbol: p, algoId: String(pos.live.algoId) }); } catch(e){} }
+          liveClose(p, px, "закрыта владельцем вручную на бирже (результат примерный)", S);
+        }
+        C.liveHalted = "";
+        saveLive();
+        log(real.length ? `Реальные позиции ${real.join(", ")} сняты с учёта: владелец закрыл их на бирже вручную` : "Реальных позиций на учёте нет", true);
+      }
       if (x.check || x.live === true){
         try {
           const bal = await bx("GET", "/fapi/v2/balance", {});
@@ -588,7 +603,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, info: liveInfo() });
     }
     if (req.method === "POST" && req.url === "/api/reset"){
-      if (Object.values(L.open).some(q => q.live)) return json(res, 400, { error: "есть открытые реальные позиции — сброс запрещён" });
+      if (Object.values(L.open).some(q => q.live)) return json(res, 400, { error: "есть открытые реальные позиции — сброс запрещён. Если ты закрыл их на бирже сам, сначала нажми «Позиции закрыты вручную» в Настройках" });
       if (C.live) return json(res, 400, { error: "сначала выключи реальную торговлю" });
       L = freshLive(); saveLive(); log(`Новый счёт: ${fmt(S.wallet)} USDT`, true); setTimeout(tick, 500);
       return json(res, 200, { ok: true });

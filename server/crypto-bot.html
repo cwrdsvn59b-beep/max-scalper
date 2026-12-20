@@ -225,6 +225,7 @@
       <button class="btn" id="rOn">Включить реальную торговлю</button>
       <button class="btn sec" id="rOff">Выключить</button>
       <button class="btn sec" id="rClear" style="display:none">Снять паузу</button>
+      <button class="btn sec" id="rForget" style="display:none">Позиции закрыты вручную</button>
       <span id="rMsg" class="mut"></span>
     </div>
     <p class="note">Ключ создаётся на Binance → Управление API. Включи только «Фьючерсы» (торговля), <b>не включай вывод средств</b>, и ограничь ключ IP-адресом сервера 78.141.210.201. Сначала проверь всё на демо-счёте. Бот ставит стоп-лосс прямо на бирже сразу после входа; трейлинг и выход по сигналу отправляет сам. Если биржа вернула ошибку, новые входы встают на паузу, пока ты её не снимешь. Режим позиции на Binance должен быть односторонним (One-way).</p>
@@ -1211,6 +1212,7 @@ function renderReal(ri){
   if (ri.demo) $("realState").innerHTML += `<br>${ri.mainUnlocked ? `<span class="up">Основной счёт разблокирован</span>` : "Основной счёт закрыт"}: на демо ${ri.demo.trades}/${ri.demo.need} сделок, итог ${fmt(ri.demo.pnl)} USDT${ri.mainUnlocked ? "" : ` (нужно ${ri.demo.need}+ в плюс)`}.`;
   const mo = $("rNet").querySelector('option[value="0"]'); if (mo) mo.disabled = !ri.mainUnlocked && ri.testnet;
   $("rClear").style.display = ri.halted ? "" : "none";
+  $("rForget").style.display = ri.openReal ? "" : "none";
   $("rOn").style.display = ri.live ? "none" : ""; $("rOff").style.display = ri.live ? "" : "none";
   const b = document.querySelector(".badge");
   if (b) b.textContent = ri.live ? (ri.testnet ? "Сервер 24/7 · фьючерсы Binance · ДЕМО-СЧЁТ BINANCE" : "Сервер 24/7 · фьючерсы Binance · РЕАЛЬНЫЕ ДЕНЬГИ") : "Сервер 24/7 · фьючерсы Binance · виртуальные деньги";
@@ -1242,6 +1244,7 @@ function initReal(){
   };
   $("rOff").onclick = () => { if (confirm("Выключить реальную торговлю? Открытые реальные позиции бот продолжит сопровождать до закрытия.")) realSend({ live: false }); };
   $("rClear").onclick = () => realSend({ clearHalt: true });
+  $("rForget").onclick = () => { if (confirm("Ты закрыл реальные позиции на бирже сам? Бот снимет их с учёта (результат будет примерным) и перестанет их сопровождать.")) realSend({ forgetReal: true }); };
 }
 /* ---------- init ---------- */
 if (SERVER) initServerMode();
