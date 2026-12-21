@@ -61,3 +61,11 @@ def test_supervisor_ignores_protected_keys(tmp_path, monkeypatch):
     user = {"symbols": ["BTCUSDT"], "allocated_capital": 1000, "state_db": "data/state.db", "testnet": True}
     cfg = load_settings(S.build_config("live", "BTCUSDT", ["BTCUSDT"], user), mode="live")
     assert cfg.state_db == "data/state-live.db" and cfg.testnet is False
+
+
+def test_opposite_filter_off_lets_target_pass_the_level(tmp_path, monkeypatch):
+    import supervisor as S
+    monkeypatch.setattr(S, "DATA", str(tmp_path) + "/")
+    on = load_settings(S.build_config("paper", "BTCUSDT", ["BTCUSDT"], {"allocated_capital": 1000}))
+    off = load_settings(S.build_config("paper", "BTCUSDT", ["BTCUSDT"], {"allocated_capital": 1000, "opposite_filter": "off"}))
+    assert on.respect_opposite is True and off.respect_opposite is False

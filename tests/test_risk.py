@@ -115,3 +115,14 @@ def test_near_opposite_level_skips(cfg):
     )
     assert not plan.ok
     assert "противоположный" in plan.reason
+
+
+def test_near_opposite_level_allowed_when_filter_off(cfg):
+    bars = build_long_fixture(cfg)
+    signal = evaluate(bars, cfg).signal
+    assert signal is not None
+    signal.opposite = signal.stop_ref
+    cfg.respect_opposite = False
+    plan = build_plan(signal, bars[-1].c - D("0.1"), bars[-1].c + D("0.1"), D("1"), D("1"), True, D("10000"),
+                      cfg.fallback_fees(), cfg.instrument(), cfg, D("0"), 0, 0)
+    assert plan.ok, plan.reason

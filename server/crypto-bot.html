@@ -265,7 +265,8 @@
   <div class="card">
     <h2>Настройки стратегии</h2>
     <div class="row" id="rgForm"></div>
-    <div class="row" style="margin-top:12px"><button class="btn" id="rgSave">Сохранить настройки</button><span id="rgSetMsg" class="mut"></span></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="rgSave">Сохранить настройки</button><button class="btn sec" id="rgRec">Рекомендованные (по бэктесту)</button><span id="rgSetMsg" class="mut"></span></div>
+    <p class="note">Рекомендованные: Majority vote, стоп 0.8–1.2%, цель от 1.5%, до 120 мин в сделке, пауза 5 мин, только по тренду EMA200. На 7 днях минутных свечей Bybit это дало плюс на 5 из 6 пар (WIF, DOGE, SUI, FLOKI, BONK) и минус на PEPE. Старые настройки (стоп 0.2%, выход через 5 мин) теряли на всех стратегиях: комиссии съедали больше, чем давало движение. Неделя — маленькая выборка, прибыль не гарантирована.</p>
     <p class="note" id="rgBlurb"></p>
   </div>
   <div class="card">
@@ -1002,7 +1003,10 @@ const RG_FIELDS = [
   ["stopLossPct", "Стоп", "stop"], ["takeProfitR", "Цель, R", "num", 0.5, 5], ["riskPct", "Риск на сделку, доля", "num", 0.002, 0.03],
   ["minStrength", "Мин. сила сигнала", "num", 0, 1], ["cooldownSec", "Пауза между входами, сек", "num", 0, 3600],
   ["maxTrades", "Макс. сделок в день", "num", 1, 500], ["maxConsecutiveLosses", "Убытков подряд до стопа", "num", 1, 50],
-  ["dailyLossLimit", "Дневной лимит убытка, USDT", "num", 1, 1000000]
+  ["dailyLossLimit", "Дневной лимит убытка, USDT", "num", 1, 1000000],
+  ["stopMinPct", "Авто-стоп от, доля цены", "num", 0.001, 0.05], ["stopMaxPct", "Авто-стоп до, доля цены", "num", 0.001, 0.05],
+  ["minTargetPct", "Мин. цель, доля цены", "num", 0.001, 0.1], ["maxHoldMin", "Макс. время в сделке, мин (0 = без лимита)", "num", 0, 1440],
+  ["trendEma", "Фильтр тренда EMA (0 = выкл)", "num", 0, 300]
 ];
 async function rgCall(path, body){
   const r = await api("/api/ridge" + path, body);
@@ -1093,6 +1097,11 @@ function initRidge(){
     $("rgSymMsg").textContent = "…";
     try { await rgCall("/symbol", { symbol: sym }); $("rgSymMsg").innerHTML = `<span class="up">Пара ${esc(sym)}. Бот ждёт новые свечи.</span>`; }
     catch(e){ $("rgSymMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
+  };
+  $("rgRec").onclick = async () => {
+    if (!confirm("Поставить рекомендованные настройки Ridge (Majority vote, стоп 0.8–1.2%, цель 1.5%+, до 120 мин, фильтр EMA200)?")) return;
+    try { const r = await rgCall("/config", { recommended: true, patch: {} }); RG = null; renderRidge(r); $("rgSetMsg").innerHTML = '<span class="up">Рекомендованные настройки включены</span>'; }
+    catch(e){ $("rgSetMsg").innerHTML = `<span class="dn">${esc(e.message)}</span>`; }
   };
   $("rgCheck").onclick = () => rgMirror({ check: true });
   $("rgDemo").onclick = () => { $("rgNet").value = "demo"; if (confirm("Отправлять сделки Ridge на ДЕМО-счёт Bybit?")) rgMirror({ mode: "demo" }); };

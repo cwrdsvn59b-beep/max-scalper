@@ -105,6 +105,9 @@ def build_config(mode, symbol, pairs, user):
         raw = yaml.safe_load(f) or {}
     merged = dict(raw)
     for k, v in user.items():
+        if k == "opposite_filter":
+            merged["respect_opposite"] = v != "off"
+            continue
         if k in raw or k == "direction":
             if k not in PROTECTED:
                 merged[k] = v

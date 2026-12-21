@@ -260,7 +260,8 @@ const SC_FIELDS = [
   ["max_spread_bps", "Макс. спред, б.п.", "num", 0.5, 50, 8, ""],
   ["min_depth_qty", "Мин. глубина стакана, в монетах", "num", 0.001, 100, 0.01, ""],
   ["slippage_bps", "Проскальзывание в расчёте, б.п.", "num", 0, 20, 1, ""],
-  ["entry_fee_assumption", "Комиссия входа в расчёте", "sel", ["maker", "taker"], null, "maker", "taker = строже, меньше сделок"]
+  ["entry_fee_assumption", "Комиссия входа в расчёте", "sel", ["maker", "taker"], null, "maker", "taker = строже, меньше сделок"],
+  ["opposite_filter", "Цель не дальше ближайшего уровня", "sel", ["on", "off"], null, "on", "on = как было: вход пропускается, если ближайший максимум/минимум ближе цели (почти все входы так и отсеивались). off = цель может быть за уровнем: больше сделок, но уровень чаще будет разворачивать цену"]
 ];
 const SC_PRESETS = {
   careful: { label: "Осторожный", v: { direction: "both", risk_pct: 0.0005, daily_loss_pct: 0.005, max_consecutive_losses: 3, max_leverage: 1, atr_min_pct: 0.0001, pullback_atr_below: 0.4, pullback_atr_above: 0.2, stop_atr_buffer: 0.25, reward_multiple: 1.5, max_spread_bps: 5, entry_fee_assumption: "taker" } },

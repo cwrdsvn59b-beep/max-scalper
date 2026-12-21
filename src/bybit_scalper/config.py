@@ -66,6 +66,9 @@ class Settings:
     direction: str = "both"
     # Whole bot deposit on the account when several pairs share it; None = this process only.
     account_capital: object = None
+    # Skip a trade when the nearest opposite swing is closer than the target (original rule).
+    # Off: the target may sit beyond that level — more trades, the level can stop the move.
+    respect_opposite: bool = True
 
     def d(self, name: str):
         return D(getattr(self, name))

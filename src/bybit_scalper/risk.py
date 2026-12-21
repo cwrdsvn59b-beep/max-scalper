@@ -137,13 +137,13 @@ def build_plan(
         return Plan(False, str(exc))
     if signal.side is Side.LONG:
         target = ceil_tick(raw_target, instrument.tick)
-        if signal.opposite < target:
+        if getattr(cfg, "respect_opposite", True) and signal.opposite < target:
             return Plan(False, "противоположный уровень ближе минимальной цели")
     else:
         target = floor_tick(raw_target, instrument.tick)
         if target <= 0:
             return Plan(False, "цена цели должна быть положительной")
-        if signal.opposite > target:
+        if getattr(cfg, "respect_opposite", True) and signal.opposite > target:
             return Plan(False, "противоположный уровень ближе минимальной цели")
 
     budget = equity * cfg.d("risk_pct")
