@@ -303,3 +303,23 @@ def test_restart_without_market_price_does_not_liquidate_at_zero(cfg, tmp_path):
     assert not paper.market_closes
     assert engine.position.is_open()
     assert engine.block == BlockReason.STALE
+
+
+def test_unknown_position_block_clears_once_everything_is_flat(cfg, tmp_path):
+    engine, paper, store = _engine(cfg, tmp_path)
+    engine._block(BlockReason.UNKNOWN_POSITION, "exit outcome unknown; not resubmitting")
+    assert not engine.position.is_open() and not paper.position.is_open()
+    engine.reconcile()
+    assert engine.block == BlockReason.NONE
+    assert store.get_kv("block") == ""
+
+
+def test_unknown_position_block_stays_while_exchange_holds_a_position(cfg, tmp_path):
+    engine, paper, _ = _engine(cfg, tmp_path)
+    _, plan = _plan(cfg)
+    engine.submit(plan)
+    engine.on_exec(paper.match_trade(plan.entry, plan.qty)[0])
+    paper.position.side = Side.SHORT
+    engine.reconcile()
+    engine.reconcile()
+    assert engine.block == BlockReason.UNKNOWN_POSITION

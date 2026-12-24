@@ -323,6 +323,17 @@ class Engine:
             if not self._same_position(remote_pos):
                 self._block(BlockReason.UNKNOWN_POSITION, "position side/size/price mismatch")
                 return
+            if (self.block == BlockReason.UNKNOWN_POSITION and not self.position.is_open()
+                    and not remote_pos.is_open() and not self.pending_exit
+                    and (self.order is None or not self.order.active)):
+                # Nothing is open on the exchange or in the journal and no order is working:
+                # the doubt that caused the block is resolved, so trading may resume.
+                log.warning("блокировка unknown_position снята: позиции и рабочих заявок нет (причина была: %s)",
+                            self.block_note or "не записана")
+                self.block = BlockReason.NONE
+                self.block_note = ""
+                self.store.set_kv("block", "")
+                self.store.set_kv("block_note", "")
             if self.position.is_open():
                 protected = (remote_pos.stop_confirmed and remote_pos.stop == self.position.stop
                              and remote_pos.target == self.position.target)
@@ -814,6 +825,8 @@ class Engine:
             return  # unchanged: avoid two disk commits on every market update while blocked
         self.block = reason
         self.block_note = note
+        if reason in _HARD:
+            log.warning("блокировка %s: %s", reason.value, note or "без пояснения")
         self.store.set_kv("block", reason.value)
         self.store.set_kv("block_note", note)
 
